@@ -1,40 +1,29 @@
 #!/bin/bash
-set -e
+# Runs while the image is being built. Fails the build if an extension is
+# missing or is not the expected version.
+# Usage: check-extensions.sh <pgvector> <vchord> <postgis>
+set -euo pipefail
 
-# Expected pinned versions
-EXPECTED_PGVECTOR="0.8.0"
-EXPECTED_VCHORD="0.4.3"
-EXPECTED_POSTGIS="3.5.0"
-
-echo "🔍 Checking installed PostgreSQL extensions..."
-
-# Start temporary Postgres to check extensions
-pg_ctl -D "$PGDATA" -o "-c listen_addresses=''" -w start
+EXT_DIR="$(pg_config --sharedir)/extension"
 
 check_extension() {
-    local ext=$1
-    local expected=$2
-    local installed
-    installed=$(psql -tAc "SELECT extversion FROM pg_extension WHERE extname='${ext}';" postgres || echo "not installed")
+    local ext=$1 expected=$2 found
+    local control="${EXT_DIR}/${ext}.control"
 
-    if [[ "$installed" == "not installed" ]]; then
-        echo "❌ Extension ${ext} not installed!"
-        pg_ctl -D "$PGDATA" -m fast stop
+    if [[ ! -f "$control" ]]; then
+        echo "❌ Extension ${ext} is not in the image"
         exit 1
     fi
 
-    if [[ "$installed" != "$expected" ]]; then
-        echo "❌ Extension ${ext} version mismatch! Expected ${expected}, found ${installed}"
-        pg_ctl -D "$PGDATA" -m fast stop
+    found=$(sed -n "s/^default_version *= *'\([^']*\)'.*/\1/p" "$control")
+    if [[ "$found" != "$expected" ]]; then
+        echo "❌ Extension ${ext}: expected ${expected}, found ${found:-nothing}"
         exit 1
     fi
 
-    echo "✅ ${ext} version OK (${installed})"
+    echo "✅ ${ext} ${found}"
 }
 
-check_extension "vector" "$EXPECTED_PGVECTOR"
-check_extension "vchord" "$EXPECTED_VCHORD"
-check_extension "postgis" "$EXPECTED_POSTGIS"
-
-pg_ctl -D "$PGDATA" -m fast stop
-echo "✅ All extensions match expected versions."
+check_extension vector "$1"
+check_extension vchord "$2"
+check_extension postgis "$3"

@@ -1,0 +1,4 @@
+# Linux line endings, so the files work inside the image when built from Windows
+Dockerfile text eol=lf
+*.sh       text eol=lf
+*.sql      text eol=lf
